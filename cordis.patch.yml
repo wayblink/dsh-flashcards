@@ -1,0 +1,6 @@
+# dsh-flashcards: one Host row serving <DSH_HOME>/dsh-flashcards.json,
+# the flashcards agent tool, and the browser panel routes.
+- insert:
+    - id: dsh-flashcards
+      name: 'dsh-flashcards'
+      config: {}

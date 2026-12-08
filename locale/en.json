@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Flashcards",
+    "description": "Turn a conversation or document into swipeable study cards: browse, flip, mark, and resume in the right sidebar. Usage: say “turn this into 8 flashcards” in chat; the model calls the flashcards tool to save a deck under the Flashcards tab. Generation uses the current session's model; the plugin makes no extra model calls. Decks live in dsh-flashcards.json under the DSH home directory and never leave the machine; disabling the plugin unloads the panel and keeps the data."
+  }
+}
