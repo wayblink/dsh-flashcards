@@ -1,33 +1,84 @@
 # dsh-flashcards
 
-DeepSeek Harness 的闪卡插件：把当前对话或一份文档变成可滑动的记忆卡片，在右侧栏浏览、翻面、标记，并记住上次看到哪。
+[English](README.md) · [中文](README.zh-CN.md)
 
-## 怎么用
+> Turn a conversation or a document into cards you can flip, mark, and come back to.
 
-1. 在对话里说一句，例如：
+`dsh-flashcards` puts a **Flashcards** tab in the DeepSeek Harness right sidebar. You ask for cards in chat — “turn this into eight flashcards” — and the model writes them through the `flashcards` tool; the plugin validates, stores and plays them. There is no hidden model call: the deck comes from the model you are already talking to.
 
-   > 把刚才这段对话做成 8 张闪卡，调用 flashcards 工具保存。一张卡只放一个回忆点：正面是问题或术语，背面是一两句话的答案；尽量附一句原文摘录。
+A study session starts in seconds: click a deck, flip through the cards, mark what stuck, and the panel reopens where you stopped.
 
-   模型会生成卡片并调用 `flashcards` 工具；插件只做校验、存储和播放，不额外调用模型。也可以让它从工作区里的某份文档出卡（把文件路径作为 `source`）。
+![Flashcards tab in the DSH right sidebar](docs/images/cards.png)
 
-2. 打开右侧栏（会话右上角的展开按钮），选择「闪卡」标签；如果右侧栏已经打开，从标签菜单里选「闪卡」。
-3. 点一组卡开始浏览：点卡片翻面，左右滑切换，翻面后用「没记住 / 记住了」标记；顶部可以打乱、只看没记住，结束时只重做错卡。桌面键盘：`←`/`→` 切换，空格翻面，`1` 没记住，`2` 记住了，`Esc` 关闭。
+*Decks on the left, one card at a time on the right; a card is a question on the front and a short answer on the back.*
 
-> 工具列表在会话开始时装配。插件安装前就已经打开的会话看不到 `flashcards` 工具；**开一个新会话**再用上面的提示词。右侧栏的「闪卡」标签不受影响，随时可用。
+## Features
 
-## 设计边界
+- **Cards from a conversation or a file.** The tool accepts a deck title and a source, so the same flow works for “what we just discussed” and for a document path in the workspace.
+- **A player, not a table.** Click a card to flip it, swipe or use `←` / `→` to move, then mark **again** or **known**. Shuffle, review only the cards you missed, and redo just the misses at the end.
+- **Resume where you stopped.** The deck remembers the last card and whether you were in “all” or “missed” mode, so reopening a deck continues the session instead of restarting it.
+- **Decks belong to the profile.** The tab lives in the current session, but the deck library belongs to the whole DSH profile: generate in one conversation and review in another.
+- **One recall point per card.** The model is instructed to keep cards atomic — a question or term on the front, one or two sentences on the back, with an optional hint and an optional verbatim quote from the source.
+- **Local only.** Decks live in one JSON file under the DSH home directory and never leave the machine.
+- **English and Chinese labels**, through the DSH client locale service.
 
-- **生成在模型侧，播放在插件侧。** 插件没有隐藏的模型请求；如果当前会话没有可用的模型，工具调用会失败，而不是编造卡片。
-- **只做练习，不做间隔重复。** 标记只有 known / again；没有到期队列、FSRS 或复习日志。把闪卡当“三分钟过一遍”的工具，不是 Anki 替代品。
-- **卡组是全局的，不是某个会话的。** 右侧栏的 tab 属于当前会话，但卡组库属于整个 DSH profile；在一个对话里生成，换一个对话也能继续看。
-- **数据只在本机。** `<DSH_HOME>/dsh-flashcards.json`（默认 `~/.dsh/dsh-flashcards.json`），原子写；停用插件后面板不再加载，数据保留。删除卡组可以在列表里做。HTTP 路由只注册在本机 Web 服务上，与内置 `dsh-scripts` 同构：写请求要求同源 + `x-dsh-flashcards-write: 1`，读接口没有额外鉴权（DSH Web 页本身有登录）；同机的其他进程可以读取卡组内容，这不是多用户隔离。
-- **播放器是 body portal，不是 iframe。** 它需要盖住右侧栏的全屏/浮窗面板（z-index 40/60），所以用 `react-dom` 的 `createPortal` 挂到 `<body>`；没有 ReactDOM 的 shell 会退回 `shell.overlay` 内渲染（此时可能被全屏右侧栏盖住）。
-- **卡片由模型写。** 插件校验结构：1–30 张、正面 ≤200 字、背面 ≤600 字、重复正面拒绝；不校验“引文是否支持答案”。`quote` 是模型自愿附上的原文摘录，显示在背面，便于抽查；没有强制逐字校验。
-- **不是 civil 的最终实现。** 这是孵化件：deck / card / mark 的形状按 civil 的设计保留；迁回 civil 时把 JSON 存储换成 Postgres/API，播放器的交互和文案可以继续用。
+## Install
 
-## 开发
+Requirements: DeepSeek Harness `0.2.2-rc.5` or newer, Node.js 20 or newer.
 
-没有构建步骤，客户端是 DSH 的模块表格式（`window.__ModuleLoader__.load`），宿主只依赖 Node 内置模块。
+Install from a local checkout:
+
+```sh
+git clone https://github.com/wayblink/dsh-flashcards.git
+cd dsh-flashcards
+dsh plugin --profile desktop add link:$PWD
+```
+
+Use the profile you actually run (`desktop` for the app, `web` for `dsh web`), or point the app's **Add plugin** at this directory. Restart DSH, then **start a new conversation** — see the note below.
+
+## Usage
+
+1. Ask in chat:
+
+   > Turn the last part of this conversation into 8 flashcards and save them with the flashcards tool. One recall point per card: a question or term on the front, one or two sentences on the back. Add a verbatim quote when you can.
+
+   The model calls `flashcards`; the plugin validates the cards, stores the deck and answers with its title.
+
+2. Open the right sidebar and choose the **Flashcards** tab (if the sidebar is already open, pick it from the tab menu).
+3. Click a deck to start. Click the card to flip; `←` / `→` move; `space` flips; `1` marks **again**, `2` marks **known**; `Esc` closes the player. The top bar shuffles, filters to missed cards, and at the end offers to redo only the missed ones.
+
+The tool list is assembled when a session starts. A conversation that was already open before you installed the plugin will not have `flashcards` available — start a new session and use the prompt above. The sidebar tab itself is available immediately.
+
+## Configuration
+
+There is nothing to configure; decks are created from chat and managed in the panel.
+
+| What | Where |
+|---|---|
+| Decks, cards, marks, resume position | `<DSH_HOME>/dsh-flashcards.json` — atomic writes, serialized mutations |
+| HTTP routes | `/api/dsh-flashcards/state`, `/deck`, `/action` on the DSH web server |
+
+`<DSH_HOME>` defaults to `~/.dsh`. Writes go through `POST /api/dsh-flashcards/action` with `content-type: application/json` and the `x-dsh-flashcards-write: 1` header; the read routes add no authentication of their own beyond the DSH web login, so another local process can read the decks. Disabling the plugin unloads the panel and keeps the file. Delete a deck from the list to remove it.
+
+## How it works
+
+The Host half (`index.js`) owns the JSON document, a small store with atomic replacement, the routes above and the `flashcards` tool. The browser half (`client.js`) is a plain panel module that renders decks and the player; generation is not its job.
+
+Validation happens in the Host: 1–30 cards per deck, front up to 200 characters, back up to 600, hint and quote up to 300, duplicate fronts rejected, ids assigned by the Host. Marks are `known` / `again` together with a seen count and timestamp, and the deck keeps `lastCardId` and the current mode so the next visit resumes.
+
+The player is rendered through a `react-dom` portal on `<body>` because it has to cover the right sidebar's fullscreen and floating panels (z-index 40/60). On a shell without `react-dom` it falls back to rendering inside `shell.overlay`, where a fullscreen sidebar may cover it.
+
+## Limitations
+
+- **Practice, not spaced repetition.** Marks are only `known` / `again`; there is no due queue, no FSRS scheduling and no review log. Treat it as a three-minute pass, not an Anki replacement.
+- **One global library.** Decks are not scoped to a conversation; everything you generate in a profile shows up in every session's tab.
+- **The model writes the cards.** The plugin checks structure, not truth: it does not verify that a quote supports its answer.
+- **Single file, single host.** Two DSH instances sharing one `<DSH_HOME>` write the same file; run one.
+- This plugin is an incubation of the civil deck/card/mark model; moving it into civil means swapping the JSON store for Postgres/API while keeping the player.
+
+## Development
+
+There is no build step: the client is a DSH module-table module (`window.__ModuleLoader__.load`) and the Host uses Node built-ins only.
 
 ```sh
 node --check index.js
@@ -37,10 +88,8 @@ node --check client.js
 node --test
 ```
 
-安装（由 DSH 的插件管理执行）：
+`test/model.test.js` covers deck/card/mark invariants and store normalization; `test/client-wiring.test.js` loads the module with a stub loader and checks that the panel registers its tab, body and player without a browser.
 
-```sh
-dsh plugin --profile desktop add link:$PWD
-```
+## License
 
-或在 DSH 的 Plugins 页面用「Add plugin」选择这个目录。
+MIT — declared in [`package.json`](package.json).
